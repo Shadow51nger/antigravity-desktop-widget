@@ -24,7 +24,7 @@ struct MenuBarPopoverView: View {
             headerSection
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 12) {
+                VStack(alignment: .leading, spacing: 11) {
                     summary24hCard
                     groupQuotaCard(
                         title: "Gemini Models",
@@ -46,7 +46,7 @@ struct MenuBarPopoverView: View {
                 .padding(.horizontal, 14)
                 .padding(.bottom, 12)
             }
-            .frame(maxHeight: 500)
+            .frame(maxHeight: 510)
 
             Divider()
 
@@ -141,24 +141,24 @@ struct MenuBarPopoverView: View {
     ) -> some View {
         let now = Date()
 
-        let detail5h: String = {
+        let reset5h: String = {
             if let end = stats5h.cycleEnd, end > now {
-                let dur = UsageFormatter.formatRemainingDuration(until: end, now: now)
+                let dur = UsageFormatter.formatCompactCountdown(until: end, now: now)
                 let clock = UsageFormatter.formatClockTime(end)
-                return "\(dur) / 5小时 后刷新（\(clock)）· 有效 \(UsageFormatter.formatTokens(stats5h.effectiveBurnTokens))"
+                return "刷新 \(dur)/5h (\(clock))"
             }
-            return "满额待触发（5小时周期）"
+            return "满额 · 5h 周期"
         }()
 
-        let detail7d: String = {
+        let reset7d: String = {
             if let end = stats7d.cycleEnd, end > now {
-                let dur = UsageFormatter.formatRemainingDuration(until: end, now: now)
-                return "\(dur) / 7天 后刷新 · 本周期有效 \(UsageFormatter.formatTokens(stats7d.effectiveBurnTokens))"
+                let dur = UsageFormatter.formatCompactCountdown(until: end, now: now)
+                return "刷新 \(dur)/7d"
             }
-            return "满额待触发（7天周期）"
+            return "满额 · 7d 周期"
         }()
 
-        return VStack(alignment: .leading, spacing: 8) {
+        return VStack(alignment: .leading, spacing: 9) {
             HStack {
                 Text(title)
                     .font(.system(size: 12, weight: .semibold))
@@ -168,53 +168,62 @@ struct MenuBarPopoverView: View {
                     .foregroundColor(.secondary)
             }
 
-            popoverLimitRow(
-                label: "Five Hour Limit Remaining（5h 本地估算）",
-                detail: detail5h,
-                remaining: rem5h
-            )
+            HStack(spacing: 10) {
+                popoverRingCell(
+                    title: "5h 余量",
+                    resetText: reset5h,
+                    burnText: "有效 \(UsageFormatter.formatTokens(stats5h.effectiveBurnTokens))",
+                    remaining: rem5h
+                )
 
-            Divider().opacity(0.5)
+                Divider()
+                    .frame(height: 40)
+                    .opacity(0.45)
 
-            popoverLimitRow(
-                label: "Weekly Limit Remaining（7d 本地估算）",
-                detail: detail7d,
-                remaining: rem7d
-            )
+                popoverRingCell(
+                    title: "7d 余量",
+                    resetText: reset7d,
+                    burnText: "有效 \(UsageFormatter.formatTokens(stats7d.effectiveBurnTokens))",
+                    remaining: rem7d
+                )
+            }
         }
         .padding(11)
         .background(Color.primary.opacity(0.045))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
     }
 
-    private func popoverLimitRow(label: String, detail: String, remaining: Double) -> some View {
-        let pct = Int(round(min(1.0, max(0.0, remaining)) * 100))
-        return VStack(alignment: .leading, spacing: 5) {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(label)
-                        .font(.system(size: 11.5, weight: .medium))
-                    Text(detail)
-                        .font(.system(size: 10).monospacedDigit())
-                        .foregroundColor(.secondary)
-                        .lineLimit(2)
-                }
-                Spacer()
-                Text("\(pct)%")
-                    .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
-                QuotaRingView(
-                    fraction: remaining,
-                    size: 22,
-                    lineWidth: 2.8,
-                    trackColor: Color.primary.opacity(0.12)
-                )
-            }
-            SlimProgressBar(
+    private func popoverRingCell(
+        title: String,
+        resetText: String,
+        burnText: String,
+        remaining: Double
+    ) -> some View {
+        HStack(spacing: 9) {
+            QuotaRingView(
                 fraction: remaining,
-                height: 3.5,
-                trackColor: Color.primary.opacity(0.10)
+                size: 40,
+                lineWidth: 3.8,
+                trackColor: Color.primary.opacity(0.11),
+                textColor: .primary,
+                fontSize: 10.5
             )
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 11.5, weight: .semibold))
+                Text(resetText)
+                    .font(.system(size: 9.8).monospacedDigit())
+                    .foregroundColor(.secondary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.85)
+                Text(burnText)
+                    .font(.system(size: 9.5).monospacedDigit())
+                    .foregroundColor(.secondary.opacity(0.85))
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var modelBreakdownCard: some View {

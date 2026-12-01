@@ -18,16 +18,22 @@ struct DesktopFrostBackground: NSViewRepresentable {
 
 struct QuotaRingView: View {
     let fraction: Double // 0.0 ... 1.0 remaining
-    var size: CGFloat = 20
-    var lineWidth: CGFloat = 2.6
-    var trackColor: Color = Color.white.opacity(0.22)
+    var size: CGFloat = 38
+    var lineWidth: CGFloat = 3.6
+    var trackColor: Color = Color.white.opacity(0.20)
+    var textColor: Color = .white
+    var fontSize: CGFloat = 10.5
 
     private var clamped: Double {
         min(1.0, max(0.0, fraction))
     }
 
+    private var pct: Int {
+        Int(round(clamped * 100))
+    }
+
     private var ringColor: Color {
-        if clamped > 0.40 { return Color(red: 0.24, green: 0.84, blue: 0.45) }
+        if clamped > 0.40 { return Color(red: 0.24, green: 0.85, blue: 0.46) }
         if clamped > 0.15 { return Color(red: 1.0, green: 0.68, blue: 0.15) }
         return Color(red: 1.0, green: 0.33, blue: 0.28)
     }
@@ -44,36 +50,14 @@ struct QuotaRingView: View {
                 )
                 .rotationEffect(.degrees(-90))
                 .animation(.easeInOut(duration: 0.35), value: clamped)
+
+            Text("\(pct)%")
+                .font(.system(size: fontSize, weight: .semibold).monospacedDigit())
+                .foregroundColor(textColor)
+                .minimumScaleFactor(0.8)
+                .lineLimit(1)
         }
         .frame(width: size, height: size)
-    }
-}
-
-struct SlimProgressBar: View {
-    let fraction: Double
-    var height: CGFloat = 3.0
-    var trackColor: Color = Color.white.opacity(0.16)
-
-    private var clamped: Double { min(1.0, max(0.0, fraction)) }
-
-    private var barColor: Color {
-        if clamped > 0.40 { return Color(red: 0.24, green: 0.84, blue: 0.45) }
-        if clamped > 0.15 { return Color(red: 1.0, green: 0.68, blue: 0.15) }
-        return Color(red: 1.0, green: 0.33, blue: 0.28)
-    }
-
-    var body: some View {
-        GeometryReader { geo in
-            ZStack(alignment: .leading) {
-                Capsule()
-                    .fill(trackColor)
-                Capsule()
-                    .fill(barColor)
-                    .frame(width: max(height, geo.size.width * CGFloat(clamped)))
-                    .animation(.easeInOut(duration: 0.35), value: clamped)
-            }
-        }
-        .frame(height: height)
     }
 }
 
@@ -94,9 +78,9 @@ struct DesktopWidgetView: View {
     private func resetText(cycleEnd: Date?, periodLabel: String) -> String {
         if let end = cycleEnd, end > Date() {
             let cd = UsageFormatter.formatCompactCountdown(until: end)
-            return "\(cd) / \(periodLabel) 后刷新"
+            return "刷新 \(cd)/\(periodLabel)"
         }
-        return "满额 · \(periodLabel) 周期"
+        return "满额 · \(periodLabel)"
     }
 
     var body: some View {
@@ -104,7 +88,7 @@ struct DesktopWidgetView: View {
             DesktopFrostBackground()
             Color.black.opacity(0.18)
 
-            VStack(alignment: .leading, spacing: 9) {
+            VStack(alignment: .leading, spacing: 10) {
                 // Header
                 HStack(spacing: 6) {
                     Circle()
@@ -136,7 +120,7 @@ struct DesktopWidgetView: View {
                     }
                 }
 
-                // Group 1: Gemini Models (Dual 5h + 7d Rings)
+                // Group 1: Gemini Models (Left 5h Ring | Right 7d Ring)
                 desktopGroupSection(
                     title: "Gemini Models",
                     stats5h: store.snapshot.gemini5h,
@@ -148,7 +132,7 @@ struct DesktopWidgetView: View {
                 Divider()
                     .background(Color.white.opacity(0.16))
 
-                // Group 2: Claude & GPT (Dual 5h + 7d Rings)
+                // Group 2: Claude & GPT (Left 5h Ring | Right 7d Ring)
                 desktopGroupSection(
                     title: "Claude & GPT",
                     stats5h: store.snapshot.claude5h,
@@ -160,7 +144,7 @@ struct DesktopWidgetView: View {
             .padding(.horizontal, 16)
             .padding(.vertical, 13)
         }
-        .frame(width: 340, height: 222)
+        .frame(width: 340, height: 194)
         .clipShape(RoundedRectangle(cornerRadius: 22, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 22, style: .continuous)
@@ -181,56 +165,50 @@ struct DesktopWidgetView: View {
         rem5h: Double,
         rem7d: Double
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        VStack(alignment: .leading, spacing: 7) {
             Text(title)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundColor(.white)
 
-            desktopWindowRow(
-                badge: "5h",
-                resetLabel: resetText(cycleEnd: stats5h.cycleEnd, periodLabel: "5h"),
-                remainingFraction: rem5h
-            )
-
-            desktopWindowRow(
-                badge: "7d",
-                resetLabel: resetText(cycleEnd: stats7d.cycleEnd, periodLabel: "7d"),
-                remainingFraction: rem7d
-            )
+            HStack(spacing: 10) {
+                desktopRingCell(
+                    label: "5h 余量",
+                    resetLabel: resetText(cycleEnd: stats5h.cycleEnd, periodLabel: "5h"),
+                    remainingFraction: rem5h
+                )
+                desktopRingCell(
+                    label: "7d 余量",
+                    resetLabel: resetText(cycleEnd: stats7d.cycleEnd, periodLabel: "7d"),
+                    remainingFraction: rem7d
+                )
+            }
         }
     }
 
     @ViewBuilder
-    private func desktopWindowRow(badge: String, resetLabel: String, remainingFraction: Double) -> some View {
-        let pct = Int(round(min(1.0, max(0.0, remainingFraction)) * 100))
-        VStack(alignment: .leading, spacing: 3.5) {
-            HStack(spacing: 7) {
-                Text(badge)
-                    .font(.system(size: 10, weight: .semibold).monospacedDigit())
-                    .foregroundColor(.white.opacity(0.92))
-                    .frame(width: 24)
-                    .padding(.vertical, 1.5)
-                    .background(Color.white.opacity(0.14))
-                    .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+    private func desktopRingCell(label: String, resetLabel: String, remainingFraction: Double) -> some View {
+        HStack(spacing: 8) {
+            QuotaRingView(
+                fraction: remainingFraction,
+                size: 38,
+                lineWidth: 3.6,
+                trackColor: Color.white.opacity(0.20),
+                textColor: .white,
+                fontSize: 10.5
+            )
 
+            VStack(alignment: .leading, spacing: 2.5) {
+                Text(label)
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundColor(.white.opacity(0.94))
                 Text(resetLabel)
-                    .font(.system(size: 10.5, weight: .regular).monospacedDigit())
-                    .foregroundColor(.white.opacity(0.76))
+                    .font(.system(size: 10, weight: .regular).monospacedDigit())
+                    .foregroundColor(.white.opacity(0.74))
                     .lineLimit(1)
-
-                Spacer(minLength: 4)
-
-                Text("\(pct)%")
-                    .font(.system(size: 12, weight: .semibold).monospacedDigit())
-                    .foregroundColor(.white)
-
-                QuotaRingView(
-                    fraction: remainingFraction,
-                    size: 18,
-                    lineWidth: 2.4
-                )
+                    .minimumScaleFactor(0.85)
             }
-            SlimProgressBar(fraction: remainingFraction, height: 2.5)
+            Spacer(minLength: 0)
         }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

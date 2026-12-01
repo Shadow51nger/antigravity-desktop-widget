@@ -59,7 +59,7 @@ Only lines containing `input_tokens` or `output_tokens` represent model steps:
    - Start a cycle at the first record `t0`, ending at `t0 + duration` (`5h` or `7d`).
    - Accumulate all records with `timestamp < cycleEnd`; when a record arrives at `timestamp >= cycleEnd`, open a new cycle `[timestamp, timestamp + duration)`.
    - If `now >= cycleEnd`, the cycle has refreshed (usage resets to `0`, remaining `100%`).
-   - Display both windows with their own progress rings and explicit reset ratio labels (e.g., `4h22m / 5h to reset`, `6d23h / 7d to reset`).
+   - Display both windows with large side-by-side ring gauges (no redundant horizontal bars) and clean reset labels (e.g., `Reset 4h22m/5h`, `Reset 6d23h/7d` / `刷新 4h22m/5h`, `刷新 6d23h/7d`).
 
 ---
 

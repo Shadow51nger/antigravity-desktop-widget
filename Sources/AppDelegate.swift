@@ -17,7 +17,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let popoverUIState = PopoverUIState()
     private var cancellables = Set<AnyCancellable>()
 
-    private let widgetSize = NSSize(width: 340, height: 222)
+    private let widgetSize = NSSize(width: 340, height: 194)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)

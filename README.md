@@ -47,7 +47,7 @@ Many third-party monitors rely on reading OAuth tokens, calling undocumented int
 
 ### Key Capabilities
 - **True Desktop-Layer Embedding**: Sits at the exact same window layer as macOS Notification Center desktop widgets (`kCGDesktopIconWindowLevel + 2`). Always behind normal app windows, invisible to Dock and `Cmd+Tab`, drag anywhere to reposition.
-- **Dual Progress Rings & Explicit Reset Ratios**: Displays dedicated **5h** and **7d** progress rings + slim bars for both `Gemini Models` and `Claude & GPT`, with explicit remaining-time ratios (`4h22m / 5h to reset`, `6d23h / 7d to reset`).
+- **Side-by-Side Dual Rings & Clean Reset Ratios**: Displays large side-by-side **5h** and **7d** progress rings (no redundant linear bars) for both `Gemini Models` and `Claude & GPT`, paired with crisp reset labels (`Reset 4h22m/5h`, `Reset 6d23h/7d`).
 - **Minimalist Menu Bar Entry**: A compact dynamic vector ring + single metric (`5h Lowest %`, `7d Lowest %`, or `24h Tokens`). Click for the full popover breakdown; right-click for quick actions.
 - **Multi-Session Safe 24h & 7d Analytics**: Deliberately skips flaky single-conversation context tracking (which jumps unpredictably when juggling parallel chats) in favor of reliable cross-session rolling **24h** & **7d** token totals, average cache hit rate, and per-model breakdown.
 - **One-Click Local Budget Calibration**: Enter the remaining `%` from Antigravity's official `Settings → Models` view once to align local percentage estimates with your account tier.
