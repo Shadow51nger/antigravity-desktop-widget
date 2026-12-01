@@ -142,7 +142,6 @@ final class TranscriptScanner: @unchecked Sendable {
             }
         }
 
-        // If the most recent cycle already expired before `now`, quota has refreshed
         if let end = stats.cycleEnd, now >= end {
             return GroupWindowStats()
         }
@@ -158,7 +157,6 @@ final class TranscriptScanner: @unchecked Sendable {
         let files = discoverTranscriptFiles()
         var currentPaths = Set<String>()
         var allRecords: [UsageStepRecord] = []
-        var convRecordsMap: [String: [UsageStepRecord]] = [:]
 
         for (url, convId) in files {
             let path = url.path
@@ -178,7 +176,6 @@ final class TranscriptScanner: @unchecked Sendable {
 
             if !records.isEmpty {
                 allRecords.append(contentsOf: records)
-                convRecordsMap[convId, default: []].append(contentsOf: records)
             }
         }
 
@@ -186,7 +183,6 @@ final class TranscriptScanner: @unchecked Sendable {
             cache.removeValue(forKey: key)
         }
 
-        // Sort chronologically for exact fixed-cycle simulation
         allRecords.sort { $0.timestamp < $1.timestamp }
 
         let geminiRecs = allRecords.filter { $0.group == .gemini }
@@ -196,13 +192,13 @@ final class TranscriptScanner: @unchecked Sendable {
         snapshot.lastUpdated = now
         snapshot.scannedFilesCount = files.count
 
-        // Fixed 5h and 7d quota cycles with estimated refresh timestamps
         snapshot.gemini5h = computeFixedCycleStats(records: geminiRecs, duration: 5 * 3600, now: now)
         snapshot.gemini7d = computeFixedCycleStats(records: geminiRecs, duration: 7 * 86400, now: now)
         snapshot.claude5h = computeFixedCycleStats(records: claudeRecs, duration: 5 * 3600, now: now)
         snapshot.claude7d = computeFixedCycleStats(records: claudeRecs, duration: 7 * 86400, now: now)
 
         var activeConvSet = Set<String>()
+        var conv24hSet = Set<String>()
         var breakdown24hMap: [String: (ModelGroup, Int, Int64, Int64, Int64, Int64)] = [:]
         var breakdown7dMap: [String: (ModelGroup, Int, Int64, Int64, Int64, Int64)] = [:]
 
@@ -225,8 +221,12 @@ final class TranscriptScanner: @unchecked Sendable {
             }
 
             if rec.timestamp >= cutoff24h {
+                conv24hSet.insert(rec.conversationId)
                 snapshot.last24hTotalTokens += rec.totalTokens
                 snapshot.last24hEffectiveTokens += rec.effectiveBurnTokens
+                snapshot.last24hInputTokens += rec.inputTokens
+                snapshot.last24hCacheReadTokens += rec.cacheReadTokens
+                snapshot.last24hOutputTokens += rec.outputTokens
                 snapshot.last24hCalls += 1
 
                 var d = breakdown24hMap[rec.model] ?? (rec.group, 0, 0, 0, 0, 0)
@@ -240,26 +240,8 @@ final class TranscriptScanner: @unchecked Sendable {
         }
 
         snapshot.activeConversationsCount = activeConvSet.count
-
-        if let latest = allRecords.last {
-            let convRecs = convRecordsMap[latest.conversationId] ?? [latest]
-            let sessionTotal = convRecs.reduce(Int64(0)) { $0 + $1.totalTokens }
-            let denom = max(Int64(1), latest.inputTokens + latest.cacheReadTokens)
-            let hitRate = Double(latest.cacheReadTokens) / Double(denom)
-
-            snapshot.activeSession = ActiveSessionInfo(
-                conversationId: latest.conversationId,
-                model: latest.model,
-                group: latest.group,
-                lastTimestamp: latest.timestamp,
-                contextTokens: latest.contextTokens,
-                contextLimit: UsageFormatter.contextLimitForModel(latest.model),
-                cacheHitRate: hitRate,
-                isLive: latest.timestamp >= liveCutoff,
-                sessionSteps: convRecs.count,
-                sessionTotalTokens: sessionTotal
-            )
-        }
+        snapshot.isRecentlyActive = !activeConvSet.isEmpty
+        snapshot.last24hSessionsCount = conv24hSet.count
 
         snapshot.modelBreakdown24h = breakdown24hMap.map { model, val in
             ModelBreakdownItem(

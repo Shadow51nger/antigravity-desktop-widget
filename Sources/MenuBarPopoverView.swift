@@ -25,7 +25,7 @@ struct MenuBarPopoverView: View {
 
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    activeSessionCard
+                    summary24hCard
                     groupQuotaCard(
                         title: "Gemini Models",
                         stats5h: store.snapshot.gemini5h,
@@ -55,7 +55,7 @@ struct MenuBarPopoverView: View {
                 .padding(.bottom, 10)
         }
         .padding(.top, 12)
-        .frame(width: 372)
+        .frame(width: 374)
     }
 
     private var headerSection: some View {
@@ -63,12 +63,12 @@ struct MenuBarPopoverView: View {
             VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 6) {
                     Circle()
-                        .fill((store.snapshot.activeSession?.isLive ?? false) ? Color.green : Color.secondary.opacity(0.5))
+                        .fill(store.snapshot.isRecentlyActive ? Color.green : Color.secondary.opacity(0.5))
                         .frame(width: 7, height: 7)
                     Text("Antigravity 实时用量")
                         .font(.system(size: 14, weight: .semibold))
                 }
-                Text("近 24h \(UsageFormatter.formatTokens(store.snapshot.last24hTotalTokens)) (\(store.snapshot.last24hCalls) 轮) · 本地只读")
+                Text("本地只读统计 · 扫描 \(store.snapshot.scannedFilesCount) 个会话日志")
                     .font(.system(size: 10.5).monospacedDigit())
                     .foregroundColor(.secondary)
             }
@@ -88,67 +88,48 @@ struct MenuBarPopoverView: View {
         .padding(.horizontal, 14)
     }
 
-    private var activeSessionCard: some View {
-        VStack(alignment: .leading, spacing: 8) {
+    private var summary24hCard: some View {
+        VStack(alignment: .leading, spacing: 7) {
             HStack {
-                Text("当前活跃会话")
+                Text("近 24 小时总览")
                     .font(.system(size: 12, weight: .semibold))
                 Spacer()
-                if let s = store.snapshot.activeSession {
-                    Text(UsageFormatter.formatShortModel(s.model))
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundColor(.secondary)
-                }
+                Text("\(store.snapshot.last24hSessionsCount) 个会话 · \(store.snapshot.last24hCalls) 轮")
+                    .font(.system(size: 10.5).monospacedDigit())
+                    .foregroundColor(.secondary)
             }
 
-            if let s = store.snapshot.activeSession {
-                HStack(spacing: 10) {
-                    VStack(alignment: .leading, spacing: 4) {
-                        HStack {
-                            Text("上下文占用")
-                                .font(.system(size: 11.5))
-                                .foregroundColor(.secondary)
-                            Spacer()
-                            Text("\(UsageFormatter.formatTokens(s.contextTokens)) / \(UsageFormatter.formatTokens(s.contextLimit))")
-                                .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-                        }
-                        SlimProgressBar(
-                            fraction: s.contextUsedFraction,
-                            isRemainingMode: false,
-                            height: 4.5,
-                            trackColor: Color.primary.opacity(0.10)
-                        )
-                        HStack {
-                            Text("缓存命中 \(Int(round(s.cacheHitRate * 100)))%")
-                            Text("·")
-                            Text("本会话 \(s.sessionSteps) 轮 / \(UsageFormatter.formatTokens(s.sessionTotalTokens))")
-                            Spacer()
-                        }
-                        .font(.system(size: 10.5).monospacedDigit())
-                        .foregroundColor(.secondary)
-                    }
-
-                    VStack(spacing: 2) {
-                        QuotaRingView(
-                            fraction: s.contextUsedFraction,
-                            isRemainingMode: false,
-                            size: 28,
-                            lineWidth: 3.2,
-                            trackColor: Color.primary.opacity(0.12)
-                        )
-                        Text("\(Int(round(s.contextUsedFraction * 100)))%")
-                            .font(.system(size: 10.5, weight: .semibold).monospacedDigit())
-                    }
-                }
-            } else {
-                Text("尚未检测到本地 transcript.jsonl 用量记录。")
-                    .font(.system(size: 11.5))
-                    .foregroundColor(.secondary)
+            HStack(spacing: 12) {
+                metricCell(
+                    label: "24h 总 Token",
+                    value: UsageFormatter.formatTokens(store.snapshot.last24hTotalTokens)
+                )
+                Divider().frame(height: 24).opacity(0.45)
+                metricCell(
+                    label: "有效消耗",
+                    value: UsageFormatter.formatTokens(store.snapshot.last24hEffectiveTokens)
+                )
+                Divider().frame(height: 24).opacity(0.45)
+                metricCell(
+                    label: "综合缓存命中",
+                    value: "\(Int(round(store.snapshot.last24hCacheHitRate * 100)))%"
+                )
             }
         }
         .padding(11)
         .background(Color.primary.opacity(0.045))
         .clipShape(RoundedRectangle(cornerRadius: 12, style: .continuous))
+    }
+
+    private func metricCell(label: String, value: String) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(label)
+                .font(.system(size: 10))
+                .foregroundColor(.secondary)
+            Text(value)
+                .font(.system(size: 13, weight: .semibold).monospacedDigit())
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private func groupQuotaCard(
@@ -160,21 +141,21 @@ struct MenuBarPopoverView: View {
     ) -> some View {
         let now = Date()
 
-        let detail7d: String = {
-            if let end = stats7d.cycleEnd, end > now {
-                let dur = UsageFormatter.formatRemainingDuration(until: end, now: now)
-                return "预估 \(dur) 后刷新 · 本周期有效 \(UsageFormatter.formatTokens(stats7d.effectiveBurnTokens))"
-            }
-            return "当前 7 天周期暂无消耗"
-        }()
-
         let detail5h: String = {
             if let end = stats5h.cycleEnd, end > now {
                 let dur = UsageFormatter.formatRemainingDuration(until: end, now: now)
                 let clock = UsageFormatter.formatClockTime(end)
-                return "预估 \(dur) 后刷新（\(clock)）· 有效 \(UsageFormatter.formatTokens(stats5h.effectiveBurnTokens))"
+                return "\(dur) / 5小时 后刷新（\(clock)）· 有效 \(UsageFormatter.formatTokens(stats5h.effectiveBurnTokens))"
             }
-            return "当前 5 小时周期满额待触发"
+            return "满额待触发（5小时周期）"
+        }()
+
+        let detail7d: String = {
+            if let end = stats7d.cycleEnd, end > now {
+                let dur = UsageFormatter.formatRemainingDuration(until: end, now: now)
+                return "\(dur) / 7天 后刷新 · 本周期有效 \(UsageFormatter.formatTokens(stats7d.effectiveBurnTokens))"
+            }
+            return "满额待触发（7天周期）"
         }()
 
         return VStack(alignment: .leading, spacing: 8) {
@@ -188,17 +169,17 @@ struct MenuBarPopoverView: View {
             }
 
             popoverLimitRow(
-                label: "Weekly Limit Remaining（本地估算）",
-                detail: detail7d,
-                remaining: rem7d
+                label: "Five Hour Limit Remaining（5h 本地估算）",
+                detail: detail5h,
+                remaining: rem5h
             )
 
             Divider().opacity(0.5)
 
             popoverLimitRow(
-                label: "Five Hour Limit Remaining（本地估算）",
-                detail: detail5h,
-                remaining: rem5h
+                label: "Weekly Limit Remaining（7d 本地估算）",
+                detail: detail7d,
+                remaining: rem7d
             )
         }
         .padding(11)
@@ -223,7 +204,6 @@ struct MenuBarPopoverView: View {
                     .font(.system(size: 12.5, weight: .semibold).monospacedDigit())
                 QuotaRingView(
                     fraction: remaining,
-                    isRemainingMode: true,
                     size: 22,
                     lineWidth: 2.8,
                     trackColor: Color.primary.opacity(0.12)
@@ -231,7 +211,6 @@ struct MenuBarPopoverView: View {
             }
             SlimProgressBar(
                 fraction: remaining,
-                isRemainingMode: true,
                 height: 3.5,
                 trackColor: Color.primary.opacity(0.10)
             )

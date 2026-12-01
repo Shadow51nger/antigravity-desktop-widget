@@ -8,16 +8,16 @@ enum ModelGroup: String, CaseIterable, Identifiable {
 }
 
 enum MenuBarDisplayMode: String, CaseIterable, Identifiable {
-    case context = "context"
     case fiveHourLowest = "5hLowest"
+    case sevenDayLowest = "7dLowest"
     case last24hTokens = "last24h"
 
     var id: String { rawValue }
 
     var title: String {
         switch self {
-        case .context: return "当前上下文 %"
         case .fiveHourLowest: return "5h 最低余量 %"
+        case .sevenDayLowest: return "7d 最低余量 %"
         case .last24hTokens: return "24h Token"
         }
     }
@@ -32,9 +32,6 @@ struct UsageStepRecord {
     let cacheReadTokens: Int64
     let outputTokens: Int64
     let status: String
-
-    /// Effective context size of this single call
-    var contextTokens: Int64 { inputTokens + cacheReadTokens }
 
     /// Weighted billable-like tokens: uncached input + output + 0.1 * cache read
     var effectiveBurnTokens: Int64 {
@@ -78,27 +75,9 @@ struct ModelBreakdownItem: Identifiable {
     var totalTokens: Int64 { inputTokens + cacheReadTokens + outputTokens }
 }
 
-struct ActiveSessionInfo {
-    let conversationId: String
-    let model: String
-    let group: ModelGroup
-    let lastTimestamp: Date
-    let contextTokens: Int64
-    let contextLimit: Int64
-    let cacheHitRate: Double
-    let isLive: Bool
-    let sessionSteps: Int
-    let sessionTotalTokens: Int64
-
-    var contextUsedFraction: Double {
-        guard contextLimit > 0 else { return 0 }
-        return min(1.0, max(0.0, Double(contextTokens) / Double(contextLimit)))
-    }
-}
-
 struct UsageSnapshot {
     var lastUpdated: Date = Date()
-    var activeSession: ActiveSessionInfo? = nil
+    var isRecentlyActive: Bool = false
     var activeConversationsCount: Int = 0
     var scannedFilesCount: Int = 0
 
@@ -109,13 +88,23 @@ struct UsageSnapshot {
 
     var last24hTotalTokens: Int64 = 0
     var last24hEffectiveTokens: Int64 = 0
+    var last24hInputTokens: Int64 = 0
+    var last24hCacheReadTokens: Int64 = 0
+    var last24hOutputTokens: Int64 = 0
     var last24hCalls: Int = 0
+    var last24hSessionsCount: Int = 0
 
     var weekTotalTokens: Int64 = 0
     var weekCalls: Int = 0
 
     var modelBreakdown24h: [ModelBreakdownItem] = []
     var modelBreakdown7d: [ModelBreakdownItem] = []
+
+    var last24hCacheHitRate: Double {
+        let denom = last24hInputTokens + last24hCacheReadTokens
+        guard denom > 0 else { return 0 }
+        return Double(last24hCacheReadTokens) / Double(denom)
+    }
 }
 
 @MainActor
@@ -123,7 +112,7 @@ final class WidgetSettings: ObservableObject {
     static let shared = WidgetSettings()
 
     private let defaults = UserDefaults.standard
-    private let currentBudgetSchemaVersion = 2
+    private let currentBudgetSchemaVersion = 3
 
     @Published var showDesktopWidget: Bool {
         didSet { defaults.set(showDesktopWidget, forKey: "showDesktopWidget") }
@@ -156,13 +145,18 @@ final class WidgetSettings: ObservableObject {
 
     private init() {
         let savedVersion = defaults.integer(forKey: "budgetSchemaVersion")
-        if savedVersion < currentBudgetSchemaVersion {
-            // Migrate from uncalibrated v1 defaults to realistic calibrated defaults
+        if savedVersion < 2 {
             defaults.set(50.0, forKey: "gemini5hBudgetM")
             defaults.set(250.0, forKey: "gemini7dBudgetM")
             defaults.set(5.4, forKey: "claude5hBudgetM")
             defaults.set(10.8, forKey: "claude7dBudgetM")
-            defaults.set(MenuBarDisplayMode.context.rawValue, forKey: "menuBarMode")
+        }
+        if savedVersion < currentBudgetSchemaVersion {
+            // Migrate away from deprecated single-session context menu bar mode
+            let existingMode = defaults.string(forKey: "menuBarMode")
+            if existingMode == nil || existingMode == "context" {
+                defaults.set(MenuBarDisplayMode.fiveHourLowest.rawValue, forKey: "menuBarMode")
+            }
             defaults.set(currentBudgetSchemaVersion, forKey: "budgetSchemaVersion")
         }
 
@@ -172,8 +166,8 @@ final class WidgetSettings: ObservableObject {
             self.showDesktopWidget = defaults.bool(forKey: "showDesktopWidget")
         }
 
-        let rawMode = defaults.string(forKey: "menuBarMode") ?? MenuBarDisplayMode.context.rawValue
-        self.menuBarMode = MenuBarDisplayMode(rawValue: rawMode) ?? .context
+        let rawMode = defaults.string(forKey: "menuBarMode") ?? MenuBarDisplayMode.fiveHourLowest.rawValue
+        self.menuBarMode = MenuBarDisplayMode(rawValue: rawMode) ?? .fiveHourLowest
 
         let g5 = defaults.double(forKey: "gemini5hBudgetM")
         self.gemini5hBudgetM = g5 > 0 ? g5 : 50.0
@@ -327,9 +321,9 @@ enum UsageFormatter {
         let hours = (secs % 86400) / 3600
         let mins = (secs % 3600) / 60
         if days > 0 {
-            return "\(days)天 \(hours)小时"
+            return "\(days)天\(hours)小时"
         } else if hours > 0 {
-            return "\(hours)小时 \(mins)分"
+            return "\(hours)小时\(mins)分"
         } else if mins > 0 {
             return "\(mins)分钟"
         } else {
@@ -355,16 +349,5 @@ enum UsageFormatter {
         let df = DateFormatter()
         df.dateFormat = "HH:mm"
         return df.string(from: date)
-    }
-
-    static func contextLimitForModel(_ model: String) -> Int64 {
-        let lower = model.lowercased()
-        if lower.contains("gemini") {
-            return 1_000_000
-        }
-        if lower.contains("gpt-5") || lower.contains("gpt-4.1") {
-            return 1_000_000
-        }
-        return 200_000
     }
 }

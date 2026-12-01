@@ -15,7 +15,7 @@
 This project is designed for a specific, practical need: **glanceable Antigravity usage monitoring without compromising account safety or desktop focus.**
 
 ### Who This Is For
-- **Security- and ToS-conscious Antigravity users** who want live visibility into context occupancy, rolling 24h consumption, and 5h/7d refresh pacing — without OAuth credential extraction, undocumented local RPC probing, or CDP injection.
+- **Security- and ToS-conscious Antigravity users** who want live visibility into rolling 24h consumption and 5h/7d quota pacing — without OAuth credential extraction, undocumented local RPC probing, or CDP injection.
 - **macOS desktop users** who want usage stats embedded cleanly into the native desktop widget layer (alongside Apple's own widgets) plus a minimal menu bar indicator, rather than an intrusive floating overlay.
 - **Agent-native developers** who prefer a clean, zero-dependency reference codebase plus a structured adaptation spec (`AGENT_ADAPT.md`) that their own coding agent can tailor directly to their screen layout, language, quota tier, or OS.
 
@@ -47,9 +47,9 @@ Many third-party monitors rely on reading OAuth tokens, calling undocumented int
 
 ### Key Capabilities
 - **True Desktop-Layer Embedding**: Sits at the exact same window layer as macOS Notification Center desktop widgets (`kCGDesktopIconWindowLevel + 2`). Always behind normal app windows, invisible to Dock and `Cmd+Tab`, drag anywhere to reposition.
-- **Minimalist Menu Bar Entry**: A compact dynamic vector ring + single metric (`Context %`, `5h Lowest %`, or `24h Tokens`). Click for the full popover breakdown; right-click for quick actions.
-- **Fixed-Cycle 5h & 7d Refresh ETA**: Reconstructs first-request-triggered 5-hour and 7-day refresh cycles from local timestamps (typically within ~1 minute of official countdowns on single-device usage).
-- **Rolling 24h & 7d Analytics**: Exact active context occupancy, cache hit rate, and per-model token breakdown across rolling 24-hour and 7-day windows.
+- **Dual Progress Rings & Explicit Reset Ratios**: Displays dedicated **5h** and **7d** progress rings + slim bars for both `Gemini Models` and `Claude & GPT`, with explicit remaining-time ratios (`4h22m / 5h to reset`, `6d23h / 7d to reset`).
+- **Minimalist Menu Bar Entry**: A compact dynamic vector ring + single metric (`5h Lowest %`, `7d Lowest %`, or `24h Tokens`). Click for the full popover breakdown; right-click for quick actions.
+- **Multi-Session Safe 24h & 7d Analytics**: Deliberately skips flaky single-conversation context tracking (which jumps unpredictably when juggling parallel chats) in favor of reliable cross-session rolling **24h** & **7d** token totals, average cache hit rate, and per-model breakdown.
 - **One-Click Local Budget Calibration**: Enter the remaining `%` from Antigravity's official `Settings → Models` view once to align local percentage estimates with your account tier.
 
 ---
@@ -85,7 +85,7 @@ open ~/Applications/AntigravityUsageWidget.app
 ## Scope & Data Boundaries
 
 By design, this widget stays **strictly local and offline**:
-- **Exact metrics**: Active context window occupancy (`input + cache_read`), cache hit rate, rolling 24h / 7d token totals, and per-model breakdowns are read directly from local transcripts.
+- **Exact metrics**: Rolling 24h / 7d token totals, average cache hit rate, turn counts, and per-model breakdowns are read directly from local transcripts across all parallel conversations.
 - **Estimated & calibratable metrics**: Because server-side quota ceilings are not written to disk, 5h / 7d remaining percentages are computed locally from weighted token consumption (`input + output + 0.1 × cache_read`) and can be calibrated anytime in the popover.
 - **Single-machine scope**: Usage from other devices signed into the same Google account does not appear in this machine's local logs.
 

@@ -17,10 +17,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let popoverUIState = PopoverUIState()
     private var cancellables = Set<AnyCancellable>()
 
-    private let widgetSize = NSSize(width: 340, height: 198)
+    private let widgetSize = NSSize(width: 340, height: 222)
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        // Hide Dock icon; live strictly as a desktop widget + menu bar utility
         NSApp.setActivationPolicy(.accessory)
 
         setupMenuBar()
@@ -160,25 +159,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         guard let button = statusItem?.button else { return }
 
         let ringFraction: Double
-        let isRemaining: Bool
         let labelText: String
 
         switch store.settings.menuBarMode {
         case .fiveHourLowest:
             ringFraction = store.lowest5hRemaining
-            isRemaining = true
             labelText = " \(Int(round(ringFraction * 100)))%"
-        case .context:
-            ringFraction = store.activeContextUsed
-            isRemaining = false
+        case .sevenDayLowest:
+            ringFraction = store.lowest7dRemaining
             labelText = " \(Int(round(ringFraction * 100)))%"
         case .last24hTokens:
             ringFraction = store.lowest5hRemaining
-            isRemaining = true
             labelText = " \(UsageFormatter.formatTokens(store.snapshot.last24hTotalTokens))"
         }
 
-        button.image = drawMenuBarRingIcon(fraction: ringFraction, isRemaining: isRemaining)
+        button.image = drawMenuBarRingIcon(fraction: ringFraction)
         let attrs: [NSAttributedString.Key: Any] = [
             .font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .medium),
         ]
@@ -186,34 +181,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         button.toolTip = "Antigravity 实时用量（左键展开详情，右键菜单）"
     }
 
-    private func drawMenuBarRingIcon(fraction: Double, isRemaining: Bool) -> NSImage {
+    private func drawMenuBarRingIcon(fraction: Double) -> NSImage {
         let size = NSSize(width: 15, height: 15)
         let clamped = min(1.0, max(0.0, fraction))
 
         let color: NSColor
-        if isRemaining {
-            if clamped > 0.40 { color = NSColor(srgbRed: 0.22, green: 0.84, blue: 0.44, alpha: 1.0) }
-            else if clamped > 0.15 { color = NSColor(srgbRed: 1.0, green: 0.68, blue: 0.14, alpha: 1.0) }
-            else { color = NSColor(srgbRed: 1.0, green: 0.32, blue: 0.28, alpha: 1.0) }
-        } else {
-            if clamped < 0.60 { color = NSColor(srgbRed: 0.22, green: 0.84, blue: 0.44, alpha: 1.0) }
-            else if clamped < 0.85 { color = NSColor(srgbRed: 1.0, green: 0.68, blue: 0.14, alpha: 1.0) }
-            else { color = NSColor(srgbRed: 1.0, green: 0.32, blue: 0.28, alpha: 1.0) }
-        }
+        if clamped > 0.40 { color = NSColor(srgbRed: 0.22, green: 0.84, blue: 0.44, alpha: 1.0) }
+        else if clamped > 0.15 { color = NSColor(srgbRed: 1.0, green: 0.68, blue: 0.14, alpha: 1.0) }
+        else { color = NSColor(srgbRed: 1.0, green: 0.32, blue: 0.28, alpha: 1.0) }
 
         let image = NSImage(size: size, flipped: false) { rect in
             let center = NSPoint(x: rect.midX, y: rect.midY)
             let radius: CGFloat = 5.3
             let lineWidth: CGFloat = 2.1
 
-            // Subtle track ring
             let track = NSBezierPath()
             track.appendArc(withCenter: center, radius: radius, startAngle: 0, endAngle: 360, clockwise: false)
             track.lineWidth = lineWidth
             NSColor.labelColor.withAlphaComponent(0.28).setStroke()
             track.stroke()
 
-            // Active progress arc (clockwise from 12 o'clock)
             if clamped > 0.005 {
                 let startAngle: CGFloat = 90
                 let endAngle: CGFloat = 90 - CGFloat(clamped) * 360
@@ -235,8 +222,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private func defaultTopLeftOrigin() -> NSPoint {
         let screen = NSScreen.main ?? NSScreen.screens.first
         let frame = screen?.frame ?? NSRect(x: 0, y: 0, width: 1920, height: 1080)
-        // Pixel-aligned with native Apple desktop widgets (Notification Center layer -2147483601):
-        // Native widgets sit at X=8..368 with ~10pt inner padding => visual X=18, Width=340, row2 visual bottom ~388
+        // Pixel-aligned with native Apple desktop widgets (Notification Center layer -2147483601)
         let x = frame.minX + 18
         let yFromTop: CGFloat = 404
         let y = max(frame.minY + 90, frame.maxY - yFromTop - widgetSize.height)
@@ -254,7 +240,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             defer: false
         )
 
-        // Exact same desktop widget layer as macOS Notification Center desktop widgets (-2147483601)
         let desktopLayer = Int(CGWindowLevelForKey(.desktopIconWindow)) + 2
         panel.level = NSWindow.Level(rawValue: desktopLayer)
         panel.collectionBehavior = [.canJoinAllSpaces, .stationary, .ignoresCycle]

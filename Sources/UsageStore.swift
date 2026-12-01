@@ -79,7 +79,7 @@ final class UsageStore: ObservableObject {
         min(gemini5hRemaining, claude5hRemaining)
     }
 
-    var activeContextUsed: Double {
-        snapshot.activeSession?.contextUsedFraction ?? 0.0
+    var lowest7dRemaining: Double {
+        min(gemini7dRemaining, claude7dRemaining)
     }
 }

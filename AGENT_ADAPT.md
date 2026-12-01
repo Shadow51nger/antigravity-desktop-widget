@@ -48,22 +48,18 @@ Only lines containing `input_tokens` or `output_tokens` represent model steps:
 1. **Model Grouping**:
    - `Gemini Models`: model string contains `gemini`, `neon`, `hydrogen`, `argon`, or `carbon` (case-insensitive).
    - `Claude & GPT`: all other models (e.g., `claude-*`, `gpt-*`).
-2. **Active Context Window (Exact)**:
-   - Latest step in the most recently updated `transcript.jsonl`:
-     - `context_tokens = input_tokens + cache_read_tokens`
-     - `cache_hit_rate = cache_read_tokens / max(1, input_tokens + cache_read_tokens)`
-     - Default context limit: `1,000,000` for Gemini / GPT-4.1+ / GPT-5+, `200,000` for Claude.
+2. **Rolling 24-Hour Aggregate (Multi-Session Safe)**:
+   - Intentionally avoids showing a single "current conversation context" bar (which jumps unpredictably when a user switches across parallel chats).
+   - Instead aggregates across all local conversations over `[now - 24h, now]`: total tokens (`input + cache_read + output`), effective burn, turn count, active session count, and aggregate cache hit rate (`cache_read / max(1, input + cache_read)`).
 3. **Effective Burn Proxy**:
    - `effective_burn = input_tokens + output_tokens + floor(cache_read_tokens / 10)`
    - Used against user-calibratable per-group budgets to estimate remaining `%`.
-4. **Fixed-Cycle Refresh Estimation (5h & 7d)**:
+4. **Dual Fixed-Cycle Refresh Estimation (5h & 7d)**:
    - Sort each group's records chronologically.
    - Start a cycle at the first record `t0`, ending at `t0 + duration` (`5h` or `7d`).
    - Accumulate all records with `timestamp < cycleEnd`; when a record arrives at `timestamp >= cycleEnd`, open a new cycle `[timestamp, timestamp + duration)`.
    - If `now >= cycleEnd`, the cycle has refreshed (usage resets to `0`, remaining `100%`).
-   - Otherwise, `estimated_refresh_in = cycleEnd - now`.
-5. **Rolling 24-Hour Total**:
-   - Sum `input_tokens + cache_read_tokens + output_tokens` for all records with `timestamp >= now - 24h`.
+   - Display both windows with their own progress rings and explicit reset ratio labels (e.g., `4h22m / 5h to reset`, `6d23h / 7d to reset`).
 
 ---
 
